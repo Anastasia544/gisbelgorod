@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Управление событиями | Админ</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        body { background-color: #c9e9eb; padding: 30px; }
+        .card { border-radius: 20px; overflow: hidden; }
+        .table img { max-width: 60px; max-height: 60px; object-fit: cover; border-radius: 8px; }
+        .btn-edit { background-color: #ffc107; color: #000; }
+        .btn-delete { background-color: #dc3545; color: #fff; }
+        .modal-content { border-radius: 25px; }
+        .upload-area {
+            border: 2px dashed #ccc;
+            border-radius: 20px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .upload-area:hover { background-color: #f8f9fa; }
+        .media-preview img { width: 80px; height: 80px; object-fit: cover; border-radius: 10px; margin: 5px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h3 class="mb-0"><i class="bi bi-calendar-event"></i> Управление событиями</h3>
+            <button id="syncBtn" class="btn btn-primary" onclick="syncData()">
+        <span id="syncSpinner" class="spinner-border spinner-border-sm d-none" role="status" aria-hidden="true"></span>
+        <span id="syncText">☁️ Загрузить с Культура.РФ</span>
+    </button>
+            <a href="/profile" class="btn btn-outline-light btn-sm">← В профиль</a>
+        </div>
+        <div class="card-body">
+            <!-- Кнопка добавления -->
+            <div class="mb-3 text-end">
+                <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#eventModal" onclick="openAddModal()">
+                    <i class="bi bi-plus-lg"></i> Добавить событие
+                </button>
+            </div>
+
+            <!-- Таблица событий -->
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th><th>Изображение</th><th>Название</th><th>Дата</th><th>Цена</th><th>Категория</th><th>Статус</th><th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody id="eventsTableBody">
+                        <tr><td colspan="8" class="text-center">Загрузка...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для добавления/редактирования -->
+<div class="modal fade" id="eventModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modalTitle">Добавить событие</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="eventForm">
+                    <input type="hidden" id="eventId">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Название *</label>
+                            <input type="text" id="title" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Дата начала *</label>
+                            <input type="datetime-local" id="startDate" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Дата окончания</label>
+                            <input type="datetime-local" id="endDate" class="form-control">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Цена (₽)</label>
+                            <input type="number" step="0.01" id="price" class="form-control" value="0">
+                        </div>
+<div class="col-md-6 mb-3">
+    <label class="form-label">Ссылка на билеты (сторонний сайт)</label>
+    <input type="url" id="ticketUrl" class="form-control" placeholder="https://example.com/tickets">
+</div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Категория</label>
+                            <select id="categoryId" class="form-select"></select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Широта *</label>
+                            <input type="number" step="0.000001" id="lat" class="form-control" required>
+                        </div>
+
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Долгота *</label>
+                            <input type="number" step="0.000001" id="lng" class="form-control" required>
+                        </div>
+
+                        <div class="col-12 mb-3">
+                            <label class="form-label">Адрес</label>
+                            <input type="text" id="address" class="form-control">
+                        </div>
+                        <div class="col-12 mb-3">
+                            <label class="form-label">Описание</label>
+                            <textarea id="description" rows="3" class="form-control"></textarea>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Статус</label>
+                            <select id="status" class="form-select">
+                                <option value="pending">На модерации</option>
+                                <option value="published">Опубликовано</option>
+                                <option value="cancelled">Отменено</option>
+                            </select>
+                        </div>
+                    </div>
+                </form>
+
+                <!-- Блок загрузки медиа -->
+                <hr>
+                <h6>Медиафайлы события</h6>
+                <div id="mediaList" class="d-flex flex-wrap mb-2"></div>
+                <div class="upload-area" id="dropArea">
+                    <i class="bi bi-cloud-upload fs-1"></i>
+                    <p>Перетащите файлы сюда или кликните для выбора</p>
+                    <input type="file" id="fileInput" multiple accept="image/*" style="display:none">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" onclick="saveEvent()">Сохранить событие</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    let currentEventId = null;
+
+    // Загрузка списка событий
+    async function loadEvents() {
+        const res = await fetch('/api/admin/events');
+        const events = await res.json();
+        const tbody = document.getElementById('eventsTableBody');
+        if (events.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-center">Нет событий</td></tr>';
+            return;
+        }
+        tbody.innerHTML = events.map(ev => `
+            <tr>
+                <td>${ev.id}</td>
+                <td>${ev.main_image ? `<img src="${ev.main_image}" alt="main">` : '—'}</td>
+                <td>${ev.title}</td>
+                <td>${new Date(ev.start_date).toLocaleString()}</td>
+                <td>${ev.price} ₽</td>
+                <td>${ev.category_name || '—'}</td>
+                <td><span class="badge bg-${ev.status === 'published' ? 'success' : (ev.status === 'pending' ? 'warning' : 'secondary')}">${ev.status}</span></td>
+                <td>
+                    <button class="btn btn-sm btn-edit me-1" onclick="editEvent(${ev.id})"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-delete" onclick="deleteEvent(${ev.id})"><i class="bi bi-trash"></i></button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    // Открыть модалку добавления
+    function openAddModal() {
+        document.getElementById('modalTitle').innerText = 'Добавить событие';
+        document.getElementById('eventForm').reset();
+        document.getElementById('eventId').value = '';
+        document.getElementById('ticketUrl').value = '';
+        currentEventId = null;
+        document.getElementById('mediaList').innerHTML = '';
+        document.getElementById('fileInput').value = '';
+        loadCategories();
+        new bootstrap.Modal(document.getElementById('eventModal')).show();
+    }
+
+    // Редактирование события
+async function editEvent(id) {
+    try {
+        const res = await fetch(`/api/admin/events/${id}`);
+        if (!res.ok) throw new Error("Событие не найдено");
+
+        // Переименовали ev в eventData, чтобы редактор не ругался на грамматику
+        const eventData = await res.json();
+
+        document.getElementById('modalTitle').innerText = 'Редактировать событие';
+        document.getElementById('eventId').value = eventData.id;
+        document.getElementById('ticketUrl').value = eventData.ticket_url || '';
+        document.getElementById('title').value = eventData.title;
+
+        const descInput = document.getElementById('description');
+        if (descInput) descInput.value = eventData.description || '';
+
+        const statusInput = document.getElementById('status');
+        if (statusInput) statusInput.value = eventData.status || 'pending';
+
+        // Безопасная установка даты (формат для datetime-local: YYYY-MM-DDTHH:mm)
+        if (eventData.start_date) {
+            document.getElementById('startDate').value = eventData.start_date.slice(0, 16);
+        }
+        if (eventData.end_date) {
+            document.getElementById('endDate').value = eventData.end_date.slice(0, 16);
+        }
+
+        document.getElementById('price').value = eventData.price || 0;
+
+        // Координаты и адрес
+        document.getElementById('lat').value = eventData.lat || '';
+        document.getElementById('lng').value = eventData.lng || '';
+        document.getElementById('address').value = eventData.address || '';
+
+        currentEventId = eventData.id;
+
+        // Загружаем категории и выделяем нужную
+        await loadCategories(eventData.category_id);
+
+        // Загружаем медиа
+        try {
+            await loadMedia(eventData.id);
+        } catch (e) {
+            console.warn("Не удалось загрузить медиа:", e);
+        }
+
+        // Открываем модальное окно
+        const modalElement = document.getElementById('eventModal');
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(modalElement);
+        modalInstance.show();
+
+    } catch (err) {
+        console.error("Ошибка при подготовке редактирования:", err);
+        alert("Не удалось загрузить данные события");
+    }
+}
+// Загрузка категорий (исправленная версия)
+async function loadCategories(selectedCat = null) {
+    try {
+        const res = await fetch('/api/categories');
+        const cats = await res.json();
+
+        const catSelect = document.getElementById('categoryId');
+        catSelect.innerHTML = '<option value="">-- Без категории --</option>' +
+            cats.map(c =>
+                `<option value="${c.id}" ${selectedCat == c.id ? 'selected' : ''}>${c.name}</option>`
+            ).join('');
+    } catch (e) {
+        console.error("Ошибка загрузки категорий:", e);
+    }
+}
+    // Загрузка медиа для события
+    async function loadMedia(eventId) {
+        const res = await fetch(`/api/admin/events/${eventId}/media`);
+        const media = await res.json();
+        const container = document.getElementById('mediaList');
+        if (media.length === 0) {
+            container.innerHTML = '<p class="text-muted">Нет загруженных медиа</p>';
+            return;
+        }
+        container.innerHTML = media.map(m => `
+            <div class="position-relative me-2 mb-2" id="media-${m.id}">
+                <img src="${m.file_url}" style="width:80px; height:80px; object-fit:cover; border-radius:8px;">
+                <button class="btn btn-sm btn-danger position-absolute top-0 start-100 translate-middle rounded-circle" onclick="deleteMedia(${m.id})" style="padding:2px 6px;">&times;</button>
+            </div>
+        `).join('');
+    }
+
+    // Удалить медиа
+    async function deleteMedia(mediaId) {
+        if (confirm('Удалить это изображение?')) {
+            await fetch(`/api/admin/media/${mediaId}`, { method: 'DELETE' });
+            if (currentEventId) loadMedia(currentEventId);
+        }
+    }
+
+    // Сохранение события (создание или обновление)
+   async function saveEvent() {
+    const id = document.getElementById('eventId').value;
+
+    const lat = parseFloat(document.getElementById('lat').value);
+    const lng = parseFloat(document.getElementById('lng').value);
+
+    if (isNaN(lat) || isNaN(lng)) {
+        alert("Введите корректные координаты");
+        return;
+    }
+
+   const catValue = document.getElementById('categoryId').value;
+
+const payload = {
+    title: document.getElementById('title').value,
+    description: document.getElementById('description').value,
+    start_date: document.getElementById('startDate').value,
+    end_date: document.getElementById('endDate').value || null,
+    price: parseFloat(document.getElementById('price').value) || 0,
+    // Преобразуем в число или отправляем null, если ничего не выбрано
+    category_id: catValue ? parseInt(catValue) : null,
+    lat: lat,
+    lng: lng,
+    address: document.getElementById('address').value,
+    status: document.getElementById('status').value,
+    ticket_url: document.getElementById('ticketUrl').value || null
+};
+
+    let url = '/api/admin/events';
+    let method = 'POST';
+
+    if (id) {
+        url = `/api/admin/events/${id}`;
+        method = 'PUT';
+    }
+
+    const res = await fetch(url, {
+        method: method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+
+    if (res.ok) {
+        const data = await res.json();
+        const eventId = id || data.id;
+
+        const files = document.getElementById('fileInput').files;
+
+        if (files.length > 0) {
+            const formData = new FormData();
+            for (let file of files) formData.append('files', file);
+
+            await fetch(`/api/admin/events/${eventId}/upload`, {
+                method: 'POST',
+                body: formData
+            });
+        }
+
+        bootstrap.Modal.getInstance(document.getElementById('eventModal')).hide();
+        loadEvents();
+
+    } else {
+        const err = await res.text();
+        console.error(err);
+        alert('Ошибка при сохранении события');
+    }
+}
+
+    // Удаление события
+    async function deleteEvent(id) {
+        if (confirm('Удалить событие безвозвратно?')) {
+            await fetch(`/api/admin/events/${id}`, { method: 'DELETE' });
+            loadEvents();
+        }
+    }
+
+    // Drag & drop загрузка файлов
+    const dropArea = document.getElementById('dropArea');
+    const fileInput = document.getElementById('fileInput');
+    dropArea.addEventListener('click', () => fileInput.click());
+    dropArea.addEventListener('dragover', (e) => { e.preventDefault(); dropArea.style.background = '#e9ecef'; });
+    dropArea.addEventListener('dragleave', () => dropArea.style.background = '');
+    dropArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropArea.style.background = '';
+        fileInput.files = e.dataTransfer.files;
+        alert(`Выбрано ${fileInput.files.length} файлов. Они будут загружены после сохранения события.`);
+    });
+    fileInput.addEventListener('change', () => {
+        if (fileInput.files.length) alert(`Готово к загрузке: ${fileInput.files.length} файлов`);
+    });
+
+async function syncData() {
+    const btn = document.getElementById('syncBtn');
+    const spinner = document.getElementById('syncSpinner');
+    const text = document.getElementById('syncText');
+
+    // 1. Меняем состояние UI: блокируем кнопку и крутим спиннер
+    btn.disabled = true;
+    spinner.classList.remove('d-none');
+    text.innerText = ' Идет парсинг и загрузка фото...';
+
+    try {
+        // 2. Отправляем запрос на бэкенд
+        const response = await fetch('/api/sync');
+        const result = await response.json();
+
+        // 3. Обрабатываем ответ
+        if (result.status === 'success') {
+            alert(` Синхронизация завершена!\nДобавлено новых событий: ${result.added}`);
+
+            // Если у тебя есть функция загрузки таблицы, вызови её здесь,
+            // чтобы новые данные появились без перезагрузки страницы.
+            // Например: loadEvents();
+            location.reload(); // Или просто перезагрузим страницу для верности
+        } else {
+            alert(` Ошибка синхронизации: ${result.message}`);
+        }
+    } catch (error) {
+        console.error('Ошибка сети:', error);
+        alert(' Произошла ошибка при обращении к серверу.');
+    } finally {
+        // 4. Возвращаем кнопку в исходное состояние (даже если была ошибка)
+        btn.disabled = false;
+        spinner.classList.add('d-none');
+        text.innerText = '☁️ Загрузить с Культура.РФ';
+    }
+}
+    // При загрузке страницы
+    loadEvents();
+</script>
+</body>
+</html>

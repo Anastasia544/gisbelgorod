@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Гис Карта событий (MVP)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://api-maps.yandex.ru/2.1/?lang=ru_RU&amp;apikey=твой_api_key" type="text/javascript"></script>
+
+    <style>
+        body { background-color: #6d9797; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: white; }
+        .sidebar { background-color: rgba(255, 255, 255, 0.1); border-radius: 25px; padding: 20px; height: 90vh; margin: 10px; backdrop-filter: blur(5px); }
+        .btn-categories { background-color: #92c7a3; color: #4a6d54; border: none; border-radius: 10px; font-weight: bold; padding: 10px; }
+        .event-card { background-color: #c5e99b; border-radius: 15px; margin-bottom: 15px; padding: 15px; color: #4a6d54; box-shadow: 0 4px 8px rgba(0,0,0,0.1); transition: 0.3s; }
+        .event-card:hover { transform: translateY(-5px); background-color: #d4f2b0; }
+        #map { width: 100%; height: 80vh; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .search-input { border-radius: 10px; background-color: #b8dede; border: none; padding: 10px 20px; color: #4a6d54; }
+
+        /* Делаем углы балуна более скругленными, чтобы подходили под дизайн */
+.ymaps-2-1-79-balloon {
+    border-radius: 20px !important;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.1) !important;
+}
+.ymaps-2-1-79-balloon__content {
+    padding: 15px !important;
+    border-radius: 20px !important;
+}
+.ymaps-2-1-79-balloon__close-button {
+    opacity: 0.5;
+}
+        .ymaps-2-1-79-cluster-carousel__item-caption {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px !important;
+}
+        /* Оформление заголовков в списке кластера */
+.ymaps-2-1-79-cluster-carousel__item-caption {
+    font-family: 'Segoe UI', sans-serif !important;
+    font-size: 14px !important;
+    color: #334e4e !important;
+    padding: 5px 0;
+}
+
+/* Выделение выбранного элемента в списке */
+.ymaps-2-1-79-cluster-carousel__item_selected_yes .ymaps-2-1-79-cluster-carousel__item-caption {
+    font-weight: bold !important;
+    color: #2c7a7b !important;
+}
+        /* Стили ТОЛЬКО для двухколоночного балуна (кластера) */
+.ymaps-2-1-79-cluster-balloon {
+    min-width: 550px !important;
+}
+
+/* Стили ТОЛЬКО для одиночного балуна (чтобы он оставался узким) */
+.ymaps-2-1-79-balloon__content {
+    /* Здесь ничего принудительно не расширяем,
+       он возьмет ширину из balloonMinWidth в JS */
+}
+
+/* Названия в левой колонке кластера */
+.ymaps-2-1-79-cluster-carousel__item-caption {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 180px; /* Фиксируем ширину текста слева */
+}
+    </style>
+</head>
+<body>
+<div class="container-fluid vh-100 p-0" style="overflow: hidden;">
+    <div class="row g-0 h-100">
+        <div class="col-md-3 h-100 p-3">
+            <div class="sidebar d-flex flex-column h-100">
+                <div class="d-flex align-items-center mb-4">
+                    <a href="/login" id="profile-link" class="d-flex align-items-center text-decoration-none" style="color: white;">
+                        <div id="profile-icon" style="width: 50px; height: 50px; background: #b8dede; border-radius: 50%; display: flex; align-items: center; justify-content: center;" class="me-3">👤</div>
+                        <span class="fs-5" id="profile-text">Войти</span>
+                    </a>
+                </div>
+                <button class="btn btn-categories w-100 mb-4" data-bs-toggle="modal" data-bs-target="#categoriesModal">Категории</button>
+                <div class="mt-4">
+                <h5 style="color: white; font-weight: bold;">Рекомендуемые события</h5>
+                <div id="recommendations-container" class="d-flex flex-column gap-2 mt-3">
+                    <div class="text-white-50">Загрузка...</div>
+                </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-9 h-100 p-3 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h1 class="m-0 fw-light">ГИС Белгород</h1>
+                <div class="d-flex justify-content-end align-items-center gap-2 w-50">
+                    <input type="date" id="date-filter" class="search-input" style="width: 160px;">
+                    <input type="text" id="search-input" class="search-input flex-grow-1" placeholder="Поиск">
+                </div>
+            </div>
+            <div id="map" class="flex-grow-1"></div>
+
+            <div class="d-flex justify-content-between align-items-end pt-3 mt-2 border-top border-light border-opacity-25" style="font-size: 0.8rem;">
+                <div>
+                    <span class="text-white-50 d-block mb-1">Данные: Культура.РФ, Культурный регион</span>
+                </div>
+                <div class="text-end text-white-50">
+                    <p class="m-0">© 2026 БГТУ им. В.Г. Шухова</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="categoriesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="background-color: #c5e99b; border-radius: 40px; border: none; padding: 10px;">
+            <div class="modal-header" style="border-bottom: none; padding-bottom: 0;">
+                <h5 class="modal-title" style="color: #4a6d54; font-size: 24px; font-weight: 500; margin-left: 15px;">Выберите категорию</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body p-4 d-flex flex-column" style="gap: 0;">
+                <!-- Список категорий перенесен сюда -->
+                <div class="categories-list" id="categories-list">
+                    <div class="category-item" onclick="filterMap(null)">Все мероприятия</div>
+                    <div class="category-item" onclick="filterMap(1)">Концерты</div>
+                    <div class="category-item" onclick="filterMap(2)">Мастер-классы</div>
+                    <div class="category-item" onclick="filterMap(3)">Спорт</div>
+                    <div class="category-item" onclick="filterMap(4)">Выставки</div>
+                    <div class="category-item" onclick="filterMap(5)">Детям</div>
+                    <div class="category-item" onclick="filterMap(6)">Лекции</div>
+                    <div class="category-item" onclick="filterMap(7)">Кино</div>
+                    <div class="category-item" onclick="filterMap(8)">Театр</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Стили, чтобы список выглядел как на вашем скриншоте image_e3da94.png */
+    .category-item {
+        padding: 15px 20px;
+        color: #ffffff;
+        font-size: 18px;
+        cursor: pointer;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+        transition: all 0.2s ease;
+    }
+
+    .category-item:last-child {
+        border-bottom: none; /* У последнего пункта нет линии */
+    }
+
+    .category-item:hover {
+        background-color: rgba(255, 255, 255, 0.2);
+        padding-left: 25px; /* Легкий эффект смещения при наведении */
+    }
+</style>
+
+<script>
+var myMap;
+var allMarkers = [];
+var clusterer;
+var currentCategoryId = null; // 1. ДОБАВЛЕНО: Объявляем переменную здесь, чтобы избежать ошибки undefined
+
+document.addEventListener('DOMContentLoaded', () => {
+    ymaps.ready(init);
+});
+
+function init() {
+    myMap = new ymaps.Map("map", {
+        center: [50.597, 36.585],
+        zoom: 13,
+        controls: ['zoomControl', 'typeSelector', 'fullscreenControl']
+    });
+
+    updateAuthUI();
+    loadEvents();
+    loadCategories();
+    loadRecommendations();
+
+    // Слушатели уже настроены правильно
+    document.getElementById('date-filter').addEventListener('change', filterEvents);
+    document.getElementById('search-input').addEventListener('input', searchEvents);
+}
+
+function updateAuthUI() {
+    const token = localStorage.getItem("userToken");
+    const profileText = document.getElementById("profile-text");
+    const profileLink = document.getElementById("profile-link");
+
+    if (token && token !== "null") {
+        profileText.innerText = "Профиль";
+        profileLink.href = "/profile";
+    } else {
+        profileText.innerText = "Войти";
+        profileLink.href = "/login";
+    }
+}
+
+async function loadRecommendations() {
+    const token = localStorage.getItem("userToken");
+    const container = document.getElementById('recommendations-container');
+    if (!container) return;
+
+    // Формируем заголовки. Если токена нет, запрос уйдет как от гостя
+    const headers = token ? { "Authorization": `Bearer ${token}` } : {};
+
+    try {
+        const response = await fetch('/api/recommendations', { headers });
+        if (!response.ok) throw new Error("Ошибка загрузки");
+
+        const events = await response.json();
+        container.innerHTML = ''; // Очищаем "Загрузка..."
+
+        if (events.length === 0) {
+            container.innerHTML = '<div class="text-white-50">Пока нет рекомендаций</div>';
+            return;
+        }
+
+        events.forEach(ev => {
+            // Верстка карточки стилизована под ваш скриншот
+            container.innerHTML += `
+                <div class="p-3 mb-2 shadow-sm" style="background-color: #cce89f; border-radius: 15px; cursor: pointer; transition: transform 0.2s;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'" onclick="focusOnEvent(${ev.lat}, ${ev.lng}, ${ev.id})">
+                    <div style="font-weight: 700; color: #4a6c6c; font-size: 1.1rem; margin-bottom: 5px;">
+                        ${ev.title} ${ev.is_favorite ? '❤️' : ''}
+                    </div>
+                    <div style="font-size: 0.85rem; color: #6d9797;">
+                        <span>📅 ${ev.date}</span> | <span style="color: #a0522d; font-weight: 600;">💰 ${ev.price}</span>
+                    </div>
+                </div>
+            `;
+        });
+    } catch (error) {
+        console.error("Ошибка при загрузке рекомендаций:", error);
+        container.innerHTML = '<div class="text-danger">Не удалось загрузить рекомендации</div>';
+    }
+}
+
+// Заглушка, чтобы при клике на рекомендацию карта перелетала к этому событию
+// (если у вас уже есть функция фокусировки на карте, используйте ее имя здесь)
+function focusOnEvent(lat, lng, eventId) {
+    if (typeof myMap !== 'undefined' && clusterer) {
+        // Ищем нужный маркер в нашем массиве
+        const targetMarker = allMarkers.find(m => m.properties.get('eventId') === eventId);
+
+        if (targetMarker) {
+            // Плавно летим к маркеру
+            myMap.setCenter([lat, lng], 16, { duration: 500 }).then(() => {
+
+                // Спрашиваем у Яндекса, где сейчас этот маркер (спрятан или нет)
+                const state = clusterer.getObjectState(targetMarker);
+
+                if (state.isClustered) {
+                    // Если он внутри кластера, делаем его активным и открываем кластер
+                    state.cluster.state.set('activeObject', targetMarker);
+                    clusterer.balloon.open(state.cluster);
+                } else if (state.isShown) {
+                    // Если он стоит один, просто открываем его
+                    targetMarker.balloon.open();
+                }
+            });
+        }
+    }
+}
+
+async function loadEvents() {
+    try {
+        const token = localStorage.getItem("userToken");
+        const searchQuery = document.getElementById('search-input').value;
+        const searchDate = document.getElementById('date-filter').value;
+
+        // Собираем параметры для бэкенда
+        let params = new URLSearchParams();
+        if (currentCategoryId) params.append('category_id', currentCategoryId);
+        if (searchQuery) params.append('q', searchQuery);
+        if (searchDate) params.append('date', searchDate);
+
+        const headers = {};
+        if (token && token !== "null") headers["Authorization"] = `Bearer ${token}`;
+
+        const response = await fetch(`/api/events?${params.toString()}`, { headers });
+        const events = await response.json();
+
+        // Очищаем карту
+        allMarkers = [];
+        myMap.geoObjects.removeAll();
+
+        if (events.length === 0) {
+            return;
+        }
+
+        // 1. ДОБАВЛЕНО: Создаем кластеризатор (группировщик маркеров)
+      clusterer = new ymaps.Clusterer({
+    preset: 'islands#tealClusterIcons',
+    clusterBalloonContentLayout: 'cluster#balloonTwoColumns',
+
+    clusterBalloonMinWidth: 550,
+    clusterBalloonMaxWidth: 700,
+    clusterBalloonLeftColumnWidth: 200,
+    clusterBalloonContentLayoutHeight: 400,
+
+    // Чтобы на телефонах не раскрывалось во весь экран
+    clusterBalloonPanelMaxMapArea: 0
+});
+
+        events.forEach((event, index) => {
+            const heartIcon = event.is_favorite ? '❤️' : '🤍';
+            const markerColor = event.is_favorite ? 'islands#redHeartIcon' : 'islands#bluePocketIcon';
+
+            const marker = new ymaps.Placemark([event.lat, event.lng], {
+                // 2. ДОБАВЛЕНО: clusterCaption - это то, что будет написано в меню слева, когда событий несколько
+                clusterCaption: `<span style="color: #2c7a7b; font-weight: bold; font-family: 'Segoe UI', sans-serif;">${event.title}</span>`,
+
+                balloonContentHeader: `
+                    <div style="color: #334e4e; font-weight: bold; font-size: 16px; font-family: 'Segoe UI', sans-serif;">
+                        ${event.title}
+                    </div>`,
+                balloonContentBody: `
+                    <div style="width: 240px; font-family: 'Segoe UI', sans-serif; color: #444;">
+                        <div style="position: relative; margin-bottom: 10px;">
+                            <img src="${event.image}" style="width: 100%; height: 130px; object-fit: cover; border-radius: 15px;">
+                        </div>
+                        <p style="font-size: 13px; line-height: 1.4; margin-bottom: 10px; color: #555;">
+                            ${event.description.length > 100 ? event.description.substring(0, 100) + '...' : event.description}
+                        </p>
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px dashed #abc;">
+                            <span style="font-weight: bold; color: #2c7a7b; font-size: 15px;">${event.price}</span>
+                            <span style="font-size: 11px; color: #6d9797; background: #e0f2f2; padding: 2px 8px; border-radius: 10px;">📅 ${event.date}</span>
+                        </div>
+                    </div>`,
+                balloonContentFooter: `
+                    <div style="display: flex; gap: 8px; margin-top: 5px; padding-bottom: 5px;">
+                        <a href="${event.ticket_url}" target="_blank"
+                           onclick="registerTicketPurchase(${event.id})"
+                           style="flex-grow: 1; background-color: #6d9797; color: white; text-align: center;
+                                  padding: 8px; border-radius: 12px; text-decoration: none; font-weight: bold; font-size: 13px;
+                                  transition: background 0.3s;"
+                           onmouseover="this.style.backgroundColor='#5a7f7f'"
+                           onmouseout="this.style.backgroundColor='#6d9797'">
+                           🎫 Билеты
+                        </a>
+                        <button onclick="toggleFavorite(${event.id})"
+                                style="background: white; border: 2px solid #6d9797; border-radius: 12px;
+                                       padding: 5px 10px; cursor: pointer; transition: all 0.2s;"
+                                id="fav-btn-${event.id}">
+                            ${heartIcon}
+                        </button>
+                    </div>`,
+                eventId: event.id
+            }, {
+                preset: markerColor,
+                balloonMinWidth: 260,
+                balloonMaxWidth: 260,
+                balloonPanelMaxMapArea: 0,
+                hideIconOnBalloonOpen: false
+            });
+
+            allMarkers.push(marker); // Просто сохраняем в массив
+        });
+
+        // 3. ИЗМЕНЕНО: Добавляем маркеры в кластеризатор, а кластеризатор на карту
+        clusterer.add(allMarkers);
+        myMap.geoObjects.add(clusterer);
+
+    } catch (e) {
+        console.error("Ошибка загрузки событий на карту:", e);
+    }
+}
+
+function filterMap(categoryId) {
+    currentCategoryId = categoryId;
+    loadEvents();
+
+    const modalElement = document.getElementById('categoriesModal');
+    if (modalElement) {
+        const modal = bootstrap.Modal.getInstance(modalElement);
+        if (modal) modal.hide();
+    }
+}
+
+async function toggleFavorite(eventId) {
+    const token = localStorage.getItem("userToken");
+    if (!token || token === "null") {
+        alert("Войдите в аккаунт, чтобы добавлять в избранное.");
+        window.location.href = "/login";
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/favorites/${eventId}`, {
+            method: 'POST',
+            headers: { "Authorization": `Bearer ${token}` }
+        });
+
+        if (response.ok) {
+            const result = await response.json();
+            const favBtn = document.getElementById(`fav-btn-${eventId}`);
+            const marker = allMarkers.find(m => m.properties.get('eventId') === eventId);
+
+            if (result.status === "added") {
+                if (favBtn) favBtn.innerText = '❤️';
+                if (marker) marker.options.set('preset', 'islands#redHeartIcon');
+            } else {
+                if (favBtn) favBtn.innerText = '🤍';
+                if (marker) marker.options.set('preset', 'islands#greenCircleDotIcon');
+            }
+            // Перезагружать список слева, чтобы обновить сердечко
+            loadEvents();
+            await loadRecommendations();
+        }
+    } catch (e) {
+        console.error("Ошибка избранного:", e);
+    }
+}
+
+function openMarker(index) {
+    const marker = allMarkers[index];
+    if (marker) {
+        myMap.setCenter(marker.geometry.getCoordinates(), 15, { duration: 500 });
+        marker.balloon.open();
+    }
+}
+
+let searchTimeout;
+function searchEvents() {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => {
+        loadEvents();
+    }, 500); // 2. Задержка в 0.5с (Debounce), чтобы не отправлять запрос на каждую введенную букву
+}
+
+function filterEvents() {
+    // 3. ИСПРАВЛЕНО: Убрана ручная логика скрытия маркеров.
+    // Бэкенд сам всё отфильтрует и вернёт нужные события.
+    loadEvents();
+}
+
+async function loadCategories() {
+    try {
+        const response = await fetch('/api/categories');
+        const categories = await response.json();
+        const list = document.getElementById('categories-list');
+        if (!list || categories.length === 0) return;
+
+        list.innerHTML = '<div class="category-item" onclick="filterMap(null)">Все мероприятия</div>';
+        categories.forEach(cat => {
+            const item = document.createElement('div');
+            item.className = 'category-item';
+            item.innerText = cat.name;
+            item.onclick = () => filterMap(cat.id);
+            list.appendChild(item);
+        });
+    } catch (e) {}
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
